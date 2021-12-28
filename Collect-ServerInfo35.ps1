@@ -1,0 +1,660 @@
+﻿<#PSScriptInfo
+
+.VERSION 1.0
+
+.GUID cdb62b3a-4255-40d6-803c-b429e8376d94
+
+.AUTHOR XXXX@XXXXXXXXXXXXXXX
+
+.COMPANYNAME 
+
+.COPYRIGHT 
+
+.TAGS 
+
+.LICENSEURI 
+
+.PROJECTURI 
+
+.ICONURI 
+
+.EXTERNALMODULEDEPENDENCIES 
+
+.REQUIREDSCRIPTS 
+
+.EXTERNALSCRIPTDEPENDENCIES 
+
+.RELEASENOTES
+V1.00, 2021/01/10 - First release
+
+#>
+
+<#
+.SYNOPSIS
+Collect-ServerInfo.ps1 - PowerShell script to collect information about Windows servers
+
+.DESCRIPTION 
+This PowerShell script runs a series of WMI and other queries to collect information
+about Windows servers.
+
+.OUTPUTS
+Each server's results are output to TXT file.
+
+.PARAMETER -Verbose
+See more detailed progress as the script is running.
+
+.EXAMPLE
+.\Collect-ServerInfo.ps1 SERVER1
+Collect information about a single server.
+
+.EXAMPLE
+"SERVER1","SERVER2","SERVER3" | .\Collect-ServerInfo.ps1
+Collect information about multiple servers.
+
+.EXAMPLE
+Get-ADComputer -Filter {OperatingSystem -Like "Windows Server*"} | %{.\Collect-ServerInfo.ps1 $_.DNSHostName}
+Collects information about all servers in Active Directory.
+
+#>
+
+#==================================================================================================================
+#title         :Collect-ServerInfo.ps1 - PowerShell script to collect information about Windows servers
+#description   :This PowerShell script runs a series of WMI and other queries to collect information about Windows servers.
+#author        :**********************
+#date          :20211221
+#version       :1.0
+#usage         :.\Collect-ServerInfo.ps1
+#parameter     :-Verbose
+#                See more detailed progress as the script is running.
+#==================================================================================================================
+[CmdletBinding()]
+    
+Param (
+    [parameter(ValueFromPipeline=$True)]
+    [string[]]$ComputerName = ([System.Net.Dns]::GetHostByName((hostname)).HostName).ToLower()
+)
+
+#---------------------------------------------------------------------
+# Utility
+#---------------------------------------------------------------------
+Function New-PSObject() {
+    Param ($Catergory, $SubCatergory, $Subsubcatergory, $Value)
+    $memObject = New-Object PSObject
+    $memObject | Add-Member NoteProperty -Name "Catergory" -Value $Catergory
+    $memObject | Add-Member NoteProperty -Name "SubCatergory" -Value $SubCatergory
+    $memObject | Add-Member NoteProperty -Name "Subsubcatergory" -Value $Subsubcatergory
+    $memObject | Add-Member NoteProperty -Name "Value" -Value $Value
+    return $memObject
+}
+
+Function ObjectToArray() {
+    Param ($head, $obinfo)
+    $obinfoArray = @()
+    if ($obinfo -is [Array] ) {
+        $count = 1
+        foreach ($ob in $obinfo) {
+            $ob | Get-Member -MemberType NoteProperty | Select -ExpandProperty Name |
+            ForEach-Object {
+                $obinfoArray += New-PSObject $head $_ $count $ob.$_
+            }
+            $count++
+        }
+    } else {
+        $obinfo | Get-Member -MemberType NoteProperty | Select -ExpandProperty Name |
+        ForEach-Object {
+            $obinfoArray += New-PSObject $head $_ "-" $obinfo.$_
+        }
+    }
+    return $obinfoArray
+}
+
+#---------------------------------------------------------------------
+# Log
+#---------------------------------------------------------------------
+Function Write-Log() {
+    Param ($stat, $msg)
+    #$ComputerName = ([System.Net.Dns]::GetHostByName((hostname)).HostName).ToLower()
+    #$logfile =  Join-Path (Split-Path $MyInvocation.PSCommandPath -Parent) "$($ComputerName).log"
+
+    $logdate = Get-Date -Format G
+    $logpath = $PSCommandPath | Split-Path -Leaf
+    "$($logdate) [$($logpath)]: $($stat) $($msg)" | Out-File -FilePath $Logfile -Append
+}
+
+Function Check-Error() {
+    #$ComputerName = ([System.Net.Dns]::GetHostByName((hostname)).HostName).ToLower()
+    #$errorlogfile = Join-Path (Split-Path $MyInvocation.PSCommandPath -Parent)  "$($ComputerName)_error.log"
+
+    If($Error.Count -gt 0) {
+        for($i = $Error.Count - 1; $i -ge 0; $i--) {
+            $errordate = Get-Date -Format G
+            $errormsg = $Error[$i]
+            $errordetail = $Error[$i] | Out-String
+            Write-Log "Error:" $errormsg
+            "$($errordate) $($errordetail)" | Out-File -Append -FilePath $Errorlogfile
+        }
+        $Error.Clear()
+        return 1
+    } else {
+        return 0
+    }
+}
+
+#---------------------------------------------------------------------
+# Collect computer system information
+#---------------------------------------------------------------------
+Function Get-Computersystem() {
+    $csinfo = Get-WmiObject Win32_ComputerSystem |
+        Select-Object `
+            @{Name='01. Name';Expression={$_.Name}},
+            @{Name='02. Manufacturer';Expression={$_.Manufacturer}},
+            @{Name='03. Model';Expression={$_.Model}},
+            @{Name='04. Physical Processors';Expression={$_.NumberOfProcessors}},
+            @{Name='05. Logical Processors';Expression={$_.NumberOfLogicalProcessors}},
+            @{Name='06. Total Physical Memory (Gb)';Expression={
+                $tpm = $_.TotalPhysicalMemory/1GB;
+                    "{0:F0}" -f $tpm
+                }
+            },
+            @{Name='07. DnsHostName';Expression={$_.DnsHostName}},
+            @{Name='08. Domain';Expression={$_.Domain}}
+    return $csinfo
+}
+
+Function Collect-Computersystem() {
+    Param ($head)
+    $proc = "Collecting computer system information"
+    Write-Verbose $proc
+    $csinfo = Get-Computersystem
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $csinfo
+}
+
+#---------------------------------------------------------------------
+# Collect operating system information
+#---------------------------------------------------------------------
+Function Get-Operatingsystem() {
+    $osinfo = Get-WmiObject Win32_OperatingSystem | 
+        Select-Object `
+            @{Name='01. Operating System';Expression={$_.Caption}},
+            @{Name='02. Architecture';Expression={$_.OSArchitecture}},
+            @{Name='03. Version';Expression={$_.Version}},
+            @{Name='04. Organization';Expression={$_.Organization}},
+            @{Name='05. Install Date';Expression={
+                $installdate = [datetime]::ParseExact($_.InstallDate.SubString(0,8),"yyyyMMdd",$null);
+                $installdate.ToShortDateString()
+                }
+            },
+            @{Name='06. WindowsDirectory';Expression={$_.WindowsDirectory}}
+    return $osinfo
+}
+
+Function Collect-Operatingsystem() {
+    Param ($head)
+    $proc = "Collecting operating system information"
+    Write-Verbose $proc
+    $osinfo = Get-Operatingsystem
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $osinfo
+}
+
+#---------------------------------------------------------------------
+# Collect physical memory information
+#---------------------------------------------------------------------
+Function Get-Physicalmemory() {
+    $memorybanks = @()
+    $physicalmemoryinfo = @(Get-WmiObject Win32_PhysicalMemory |
+        Select-Object DeviceLocator,Manufacturer,Speed,Capacity)
+    foreach ($bank in $physicalmemoryinfo) {
+        $memObject = New-Object PSObject
+        $memObject | Add-Member NoteProperty -Name "01. Device Locator" -Value $bank.DeviceLocator
+        $memObject | Add-Member NoteProperty -Name "02. Manufacturer" -Value $bank.Manufacturer
+        $memObject | Add-Member NoteProperty -Name "03. Speed" -Value $bank.Speed
+        $memObject | Add-Member NoteProperty -Name "04. Capacity (GB)" -Value ("{0:F0}" -f $bank.Capacity/1GB)
+        $memorybanks += $memObject
+    }
+    return $memorybanks
+}
+
+Function Collect-physicalmemory() {
+    Param ($head)
+    $proc = "Collecting physical memory information"
+    Write-Verbose $proc
+    $memorybanks = Get-Physicalmemory $ComputerName
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $memorybanks
+}
+
+#---------------------------------------------------------------------
+# Collect pagefile information
+#---------------------------------------------------------------------
+Function Get-Pagefile() {
+    $pagefileinfo = Get-WmiObject Win32_PageFileUsage |
+        Select-Object `
+            @{Name='01. Pagefile Name';Expression={$_.Name}},
+            @{Name='02. Allocated Size (Mb)';Expression={$_.AllocatedBaseSize}}
+    return $pagefileinfo
+}
+
+Function Collect-Pagefile() {
+    Param ($head)
+    $proc = "Collecting pagefile information"
+    Write-Verbose $proc
+    $pagefileinfo = Get-Pagefile
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $pagefileinfo
+}
+
+#---------------------------------------------------------------------
+# Collect BIOS information
+#---------------------------------------------------------------------
+Function Get-Bios() {
+    $biosinfo = Get-WmiObject Win32_Bios |
+        Select-Object `
+            @{Name='01. Status';Expression={$_.Status}},
+            @{Name='02. Version';Expression={$_.Version}},
+            @{Name='03. Manufacturer';Expression={$_.Manufacturer}},
+            @{Name='04. Release Date';Expression={
+                $releasedate = [datetime]::ParseExact($_.ReleaseDate.SubString(0,8),"yyyyMMdd",$null);
+                $releasedate.ToShortDateString()
+            }},
+            @{Name='05. Serial Number';Expression={$_.SerialNumber}}
+    return $biosinfo
+}
+
+Function Collect-Bios() {
+    Param ($head)
+    $proc = "Collecting BIOS information"
+    Write-Verbose $proc
+    $biosinfo = Get-Bios
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $biosinfo
+}
+
+#---------------------------------------------------------------------
+# Collect logical disk information
+#---------------------------------------------------------------------
+Function Get-Logicaldisk() {
+    $diskinfo = Get-WmiObject Win32_LogicalDisk | 
+        Select-Object `
+            @{Name='01. DeviceID';Expression={$_.Name}},
+            @{Name='02. FileSystem';Expression={$_.FileSystem}},
+            @{Name='03. VolumeName';Expression={$_.VolumeName}},
+            @{Expression={$_.Size /1Gb -as [int]};Label="04. Total Size (GB)"},
+            @{Expression={$_.Freespace / 1Gb -as [int]};Label="05. Free Space (GB)"}
+    return $diskinfo
+}
+
+Function Collect-Logicaldisk() {
+    Param ($head)
+    $proc = "Collecting logical disk information"
+    Write-Verbose $proc
+    $diskinfo = Get-Logicaldisk
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $diskinfo
+}
+
+#---------------------------------------------------------------------
+# Collect volume information
+#---------------------------------------------------------------------
+Function Get-Volume() {
+    $volinfo = Get-WmiObject Win32_Volume | 
+        Select-Object `
+            @{Name='01. Label';Expression={$_.Label}},
+            @{Name='02. Name';Expression={$_.Name}},
+            @{Name='03. DeviceID';Expression={$_.DeviceID}},
+            @{Name='04. SystemVolume';Expression={$_.SystemVolume}},
+            @{Expression={$_.Capacity /1Gb -as [int]};Label="05. Total Size (GB)"},
+            @{Expression={$_.Freespace / 1Gb -as [int]};Label="06. Free Space (GB)"}
+    return $volinfo
+}
+
+Function Collect-Volume() {
+    Param ($head)
+    $proc = "Collecting volume information"
+    Write-Verbose $proc
+    $volinfo = Get-Volume
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $volinfo
+}
+
+#---------------------------------------------------------------------
+# Collect network interface information
+#--------------------------------------------------------------------- 
+Function Get-NetworkAdapter() {
+    $nicinfo = @(Get-WmiObject Win32_NetworkAdapter | Where {$_.PhysicalAdapter} |
+        Select-Object `
+            @{Name='Name';Expression={$_.Name}},
+            @{Name='AdapterType';Expression={$_.AdapterType}},
+            @{Name='MACAddress';Expression={$_.MACAddress}},
+            @{Name='ConnectionName';Expression={$_.NetConnectionID}},
+            @{Name='Enabled';Expression={$_.NetEnabled}},
+            @{Name='Speed';Expression={$_.Speed/1000000}})
+    return $nicinfo
+
+}
+
+Function Get-NetworkAdapterConfiguration() {
+    $nwinfo = Get-WmiObject Win32_NetworkAdapterConfiguration |
+        Select-Object `
+            @{Name='Description';Expression={$_.Description}},
+            @{Name='DHCPServer';Expression={$_.DHCPServer}},
+            @{Name='IpAddress';Expression={$_.IpAddress -join '; '}},  
+            @{Name='IpSubnet';Expression={$_.IpSubnet -join '; '}},  
+            @{Name='DefaultIPgateway';Expression={$_.DefaultIPgateway -join '; '}},  
+            @{Name='DNSServerSearchOrder';Expression={$_.DNSServerSearchOrder -join '; '}}
+    return $nwinfo
+}
+
+Function Join-Networkinterface() {
+    param($nicinfo, $nwinfo)
+    $nics = @()
+    foreach ($nic in $nicinfo)
+    {
+        $nicObject = New-Object PSObject
+        $nicObject | Add-Member NoteProperty -Name "01. Connection Name" -Value $nic.connectionname
+        $nicObject | Add-Member NoteProperty -Name "02. Adapter Name" -Value $nic.Name
+        $nicObject | Add-Member NoteProperty -Name "03. Type" -Value $nic.AdapterType
+        $nicObject | Add-Member NoteProperty -Name "04. MAC" -Value $nic.MACAddress
+        $nicObject | Add-Member NoteProperty -Name "05. Enabled" -Value $nic.Enabled
+        $nicObject | Add-Member NoteProperty -Name "06. Speed (Mbps)" -Value $nic.Speed
+    
+        $ipaddress = ($nwinfo | Where {$_.Description -eq $nic.Name}).IpAddress
+        $nicObject | Add-Member NoteProperty -Name "07. IPAddress" -Value $ipaddress
+        $nics += $nicObject
+    }
+    return $nics
+}
+
+Function Get-Networkinterface() {
+        $nicinfo = Get-NetworkAdapter
+        $nwinfo = Get-NetworkAdapterConfiguration
+        $nics = Join-Networkinterface $nicinfo $nwinfo
+
+        return $nics
+}
+
+Function Collect-Networkinterface() {
+    Param ($head)
+    $proc = "Collecting network interface information"
+    Write-Verbose $proc
+    $nics = Get-Networkinterface
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $nics
+}
+
+#---------------------------------------------------------------------
+# Collect software information
+#---------------------------------------------------------------------
+Function Get-Software() {
+    $software = Get-WmiObject Win32_Product |
+        Where-Object {$_.Name -ne $null} |
+        Sort-Object Vendor,Name |
+        Select-Object `
+            @{Name='01. Vendor';Expression={$_.Vendor}},
+            @{Name='02. Name';Expression={$_.Name}},
+            @{Name='03. Version';Expression={$_.Version}}
+    return $software
+}
+
+Function Collect-Software() {
+    Param ($head)
+    $proc = "Collecting software information"
+    Write-Verbose $proc
+    $software = Get-Software
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $software
+}
+
+#---------------------------------------------------------------------
+# Collect services information
+#---------------------------------------------------------------------	
+Function Get-Services() {
+    $svs = @()
+    foreach ($service in $Services) {
+        #$svinfo = Get-WmiObject Win32_Service |
+        #    Select-Object Name,StartName,State,StartMode | Where-Object {$_.Name -eq $service}
+        $svinfo = Get-Service -Name $service |
+            Select-Object Name,DisplayName,Status,StartType
+        $svObject = New-Object PSObject
+
+        If ($null -eq $svinfo.Name) {
+            $svObject | Add-Member NoteProperty -Name "01. Name" -Value $service
+            $svObject | Add-Member NoteProperty -Name "02. DisplayName" -Value "Unknown"
+            $svObject | Add-Member NoteProperty -Name "03. Status" -Value "Unknown"
+            $svObject | Add-Member NoteProperty -Name "04. StartType" -Value "Unknown"
+        } else {
+            $svObject | Add-Member NoteProperty -Name "01. Name" -Value $svinfo.Name
+            $svObject | Add-Member NoteProperty -Name "02. DisplayName" -Value $svinfo.DisplayName
+            $svObject | Add-Member NoteProperty -Name "03. Status" -Value $svinfo.Status
+            $svObject | Add-Member NoteProperty -Name "04. StartType" -Value $svinfo.StartType
+        }
+        $svs += $svObject
+    }
+    return $svs
+}
+
+Function Collect-Services() {
+    Param ($head)
+    $proc = "Collecting services information"
+    Write-Verbose $proc
+    $services = Get-Services
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $services
+}
+
+#---------------------------------------------------------------------
+# Collect firewall information
+#---------------------------------------------------------------------	
+Function Get-Firewall() {
+    $fwinfo = Get-NetFirewallRule -Direction Inbound |
+        Sort-Object DisplayGroup |
+        Select-Object `
+            @{Name='01. DisplayName';Expression={$_.DisplayName}},
+            @{Name='02. Profile';Expression={$_.Profile}},
+            @{Name='03. Enabled';Expression={$_.Enabled}}
+    return $fwinfo
+}
+
+Function Collect-Firewall() {
+    Param ($head)
+    $proc = "Collecting firewall information"
+    Write-Verbose $proc
+    $fwinfo = Get-Firewall
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $fwinfo
+}
+
+#---------------------------------------------------------------------
+# Collect windows feature information
+#---------------------------------------------------------------------	
+Function Get-RolesFeatures() {
+    If( -not (Get-Command -Name 'Get-WindowsFeature*')) {
+        return $null
+    }
+    $rfinfo = Get-WindowsFeature | Where-Object {$_.Installed} |
+        Select-Object `
+            @{Name='01. DisplayName';Expression={$_.DisplayName}},
+            @{Name='02. Name';Expression={$_.Name}}
+    return $rfinfo
+}
+
+Function Collect-RolesFeatures() {
+    Param ($head)
+    $proc = "Collecting windows roles/features information"
+    Write-Verbose $proc
+    $rfinfo = Get-RolesFeatures
+
+    if ($null -eq $rfinfo) {
+        return
+    }
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $rfinfo
+}
+
+#---------------------------------------------------------------------
+# Collect registry information
+#---------------------------------------------------------------------	
+Function Get-Registry() {
+    $rsinfo = @()
+    #$registryPath = [ordered]@{
+    #    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\CaptureService" = @("Start", "UserServiceFlags")
+    #    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\cbdhsvc" = @("Start", "UserServiceFlags")
+    #    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\3ware" = @("Start")
+    #    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\W32Time\Parameters" = @("Type")
+    #}
+
+    foreach ($registryKey in $RegistryPath.keys ) {
+        $rs = New-Object PSObject
+        $rs | Add-Member NoteProperty -Name "01. RegistryKey" -Value $registryKey
+        $i = 2
+        foreach ($registryProperty in $RegistryPath[$registryKey]) {
+            $registryValue = $null
+            $registryValue = Get-ItemPropertyValue -Path "Registry::$($registryKey)" -Name $registryProperty
+            If ($null -eq $registryValue) {
+                $registryValue = "Unknown"
+            }
+            $registryProperty = "{0:D2}" -f $i++ + ". $($registryProperty)"
+            $rs | Add-Member NoteProperty -Name $registryProperty -Value $registryValue
+        }
+        $rsinfo += $rs
+    }
+    return $rsinfo
+}
+
+Function Collect-Registry() {
+    Param ($head)
+    $proc = "Collecting registry information"
+    Write-Verbose $proc
+    $rsinfo = Get-Registry
+
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $rsinfo
+}
+
+#---------------------------------------------------------------------
+# Collect execution policies information
+#---------------------------------------------------------------------	
+Function Get-ExecutionPolicies() {
+    $epinfo = Get-ExecutionPolicy -List |
+        Select-Object `
+            @{Name='01. Scope';Expression={$_.Scope}},
+            @{Name='02. ExecutionPolicy';Expression={$_.ExecutionPolicy}}
+    return $epinfo
+}
+
+Function Collect-ExecutionPolicies() {
+    Param ($head)
+    $proc = "Collecting execution policies information"
+    Write-Verbose $proc
+    $epinfo = Get-ExecutionPolicies
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+    return ObjectToArray $head $epinfo
+}
+
+#---------------------------------------------------------------------
+# Collect Server information
+#---------------------------------------------------------------------
+#---------------------------------------------------------------------
+# Main
+#--------------------------------------------------------------------
+
+#Import
+$Import = Join-Path (Split-Path $MyInvocation.MyCommand.path) "ConfigCommon.ps1"
+if( -not(Test-Path $Import)){
+    Write-Host ("Unable to import ConfigCommon from $(Split-Path $MyInvocation.MyCommand.path). " +
+        'Check error message, or ensure module is present.')
+    exit 2
+}
+. $Import
+
+#Initialize
+Write-Verbose "=====> Initializing <====="
+    
+$proc = "Collecting server information"
+Write-Verbose $proc
+#$Outfile = Join-Path (Split-Path $MyInvocation.PSCommandPath -Parent) "$($ComputerName).csv"
+$i = 1
+
+$CollectServerInfo =  Collect-Computersystem ("{0:D2}" -f $i++ + ". Computer System Information")
+$CollectServerInfo += Collect-Operatingsystem ("{0:D2}" -f $i++ +". Operating System Information")
+$CollectServerInfo += Collect-physicalmemory ("{0:D2}" -f $i++ + ". Physical Memory Information")
+$CollectServerInfo += Collect-Pagefile ("{0:D2}" -f $i++ + ". PageFile Information")
+$CollectServerInfo += Collect-Bios ("{0:D2}" -f $i++ + ". BIOS Information")
+$CollectServerInfo += Collect-Logicaldisk ("{0:D2}" -f $i++ + ". Logical Disk Information")
+$CollectServerInfo += Collect-Volume ("{0:D2}" -f $i++ + ". Volume Information")
+$CollectServerInfo += Collect-Networkinterface ("{0:D2}" -f $i++ + ". Network Interface Information")
+$CollectServerInfo += Collect-Software ("{0:D2}" -f $i++ + ". Software Information")
+$CollectServerInfo += Collect-Services ("{0:D2}" -f $i++ + ". Computer Services Information")
+$CollectServerInfo += Collect-Firewall ("{0:D2}" -f $i++ + ". Firewall Information")
+$CollectServerInfo += Collect-RolesFeatures ("{0:D2}" -f $i++ + ". Windows Roles and Features Information")
+$CollectServerInfo += Collect-Registry ("{0:D2}" -f $i++ + ". Registry Information")
+$CollectServerInfo += Collect-ExecutionPolicies ("{0:D2}" -f $i++ + ". Execution Policies Information")
+
+$CollectServerInfo | Export-Csv -Path $Outfile -Encoding Default -NoTypeInformation
+$CollectServerInfo | ogv
+
+If(Check-Error -ne 0) {
+    Write-Log "Error:" "$($proc)"
+} else {
+    Write-Log "Info:" "$($proc) - Done"
+}
+
+#Wrap it up
+Write-Verbose "=====> Finished <====="
