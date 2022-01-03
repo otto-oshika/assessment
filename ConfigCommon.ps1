@@ -3,24 +3,46 @@
 # Computer Name
 $ComputerName = ([System.Net.Dns]::GetHostByName((hostname)).HostName)
 
-# Out File
-$Outfile = Join-Path (Split-Path $MyInvocation.MyCommand.path) "$($ComputerName).csv"
+# Date String
+$DateStr = Get-Date -Format "yyyy-MM-ddThhmmss"
 
-# FW Inboud Out File
-$FWOutfile = Join-Path (Split-Path $MyInvocation.MyCommand.path) "$($ComputerName)_fw.csv"
+# OUT Directory
+$OutDir = Join-Path (Split-Path $MyInvocation.MyCommand.path) "output"
+New-Item -Path $OutDir -ItemType Directory -Force
+
+# Out TXT File
+$Outfile = Join-Path $OutDir "$($ComputerName)_$($DateStr).csv"
+
+# Out Excel File
+$ExcelOutfile = Join-Path $OutDir "$($ComputerName)_$($DateStr).xlsx"
+
+# Out Html File
+$HtmlOutfile = Join-Path $OutDir "$($ComputerName)_$($DateStr).html"
+
+# FW Inboud Out TXT File
+$FWOutfile = Join-Path $OutDir "$($ComputerName)_fw_$($DateStr).csv"
+
+# FW Inboud Out Excel File
+$FWExcelOutfile = Join-Path $OutDir "$($ComputerName)_fw_$($DateStr).xlsx"
+
+# FW Inboud Out Html File
+$FWHtmlOutfile = Join-Path $OutDir "$($ComputerName)_fw_$($DateStr).html"
+
+# Log Directory
+$LogDir = Join-Path (Split-Path $MyInvocation.MyCommand.path) "log"
+New-Item -Path $LogDir -ItemType Directory -Force
 
 # Log File
-$Logfile =  Join-Path (Split-Path $MyInvocation.MyCommand.path) "$($ComputerName).log"
+$Logfile =  Join-Path $LogDir "$($ComputerName).log"
 
-# Error File
-$Errorlogfile = Join-Path (Split-Path $MyInvocation.MyCommand.path)  "$($ComputerName)_error.log"
+# Error Log File
+$Errorlogfile = Join-Path $LogDir  "$($ComputerName)_error.log"
 
 # Servies
 $Services = @(
     "Netlogon"
     "W32Time"
     "WpnService"
-    "XboxGipSvc"
 )
 
 # Registry
