@@ -33,6 +33,26 @@ Public Function GetAdAccount(userName As String) As String
         'GetAdAccount = rs.Fields("mail").Value
     End If
     
+    　Public Function IsAdAccountExist(chkCN As String) As Boolean
+　    Dim objSysInfo, objUser As Object
+　    Dim DN As String
+
+　    ' 対象ユーザのDNを作成
+　    DN = "CN=" & chkCN & ",CN=Users,DC=hoge,DC=local"
+
+　    Set objSysInfo = CreateObject("ADSystemInfo")
+
+　    On Error GoTo ErrUserDN
+　    Set objUser = GetObject("LDAP://" & DN)
+　    On Error GoTo 0
+
+　    Set objUser = Nothing
+　    IsAdAccountExist = True
+　    Exit Function
+
+　ErrUserDN:
+　    IsAdAccountExist = False
+　End Function
     rs.Close
     conn.Close
 
