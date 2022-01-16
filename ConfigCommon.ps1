@@ -49,17 +49,32 @@ $DNSServerSearchOrder = @{
 
 # Servies
 $Services = @(
-    "Netlogon"
-    "W32Time"
-    "WpnService"
+    "AppIDSvc"
+    "CaptureService"
+    "CDPSvc"
+    "CDPUserSvc"
+    "PimIndexMaintenanceSvc"
+    "DoSvc"
+    "PrintWorkflowUserSvc"
+    "UserDataSvc"
+    "UnistoreSvc"
+    "WpnUserService"
+    "cbdhsvc"
 )
 
 # Registry
 $RegistryPath = [ordered]@{
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\AppIDSvc" = @("Start")
     "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\CaptureService" = @("Start", "UserServiceFlags")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\CDPSvc" = @("Start")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\CDPUserSvc" = @("Start", "UserServiceFlags")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PimIndexMaintenanceSvc" = @("Start", "UserServiceFlags")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\DoSvc" = @("Start")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PrintWorkflowUserSvc" = @("Start", "UserServiceFlags")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\UserDataSvc" = @("Start", "UserServiceFlags")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\UnistoreSvc" = @("Start", "UserServiceFlags")
+    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\WpnUserService" = @("Start", "UserServiceFlags")
     "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\cbdhsvc" = @("Start", "UserServiceFlags")
-    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\3ware" = @("Start")
-    "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\W32Time\Parameters" = @("Type")
 }
 
 # Firewall DisplayName
