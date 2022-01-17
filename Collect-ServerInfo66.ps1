@@ -2135,6 +2135,38 @@ Function Export-HTMLOutFile() {
 }
 
 #---------------------------------------------------------------------
+# Add Remarks
+#---------------------------------------------------------------------
+Function Add-Remarks() {
+    param($CollectServerInfo)
+    If ($null -eq $CollectServerInfo) {
+        return
+    }
+    foreach($item in $CollectServerInfo) {
+       foreach ($categoryKey in $Remarks.Keys) {
+            foreach($subCategoryKey in $Remarks[$categoryKey].keys) {
+                $matchFlag = 0
+                foreach($subSubCategoryKey in $Remarks[$categoryKey][$subCategoryKey].Keys) {
+                    #write-host $Remarks[$categoryKey][$subCategoryKey][$subSubCategoryKey]
+                    If(($item.Category).Substring(4) -eq $categoryKey -and ($item.SubCategory).Substring(4) -eq $subCategoryKey) {
+                        #write-host "categoryKey: $($categoryKey), subCategoryKey: $($subCategoryKey)"
+                        If ($item.Value -eq $subSubCategoryKey) {
+                            $item.Remarks = $Remarks[$categoryKey][$subCategoryKey][$subSubCategoryKey]
+                            $matchFlag = 1
+                        } else {
+                            $matchFlag = 2
+                        }
+                    }
+                }
+                If ($matchFlag -eq 2 -and [string]::IsNullOrEmpty($item.Remarks)) {
+                    $item.Remarks = "Unknown"
+                }
+            }
+        }
+    }
+}
+
+#---------------------------------------------------------------------
 # Collect Server information
 #---------------------------------------------------------------------
 #---------------------------------------------------------------------
@@ -2212,6 +2244,9 @@ $CollectServerInfo += Collect-RegistryBgInfo ("{0:D2}" -f $i++ + ". Registry BgI
 $CollectServerInfo += Collect-RegistryClearTypeText ("{0:D2}" -f $i++ + ". Registry ClearTypeText Information")
 $CollectServerInfo += Collect-RegistryGeneral ("{0:D2}" -f $i++ + ". Registry Information")
 $CollectServerInfo += Collect-ExecutionPolicies ("{0:D2}" -f $i++ + ". Execution Policies Information")
+
+
+Add-Remarks($CollectServerInfo)
 
 
 If ($Excel) {
