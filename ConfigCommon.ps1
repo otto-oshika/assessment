@@ -97,3 +97,51 @@ $FirewallEN = @(
     "Work or school account"
 )
 
+# Remarks
+$Remarks = @{
+    "Network Interface Information" = @{
+        "DNSServerSearchOrder" = @{
+            "192.168.116.254" = "Nagoya"
+            "192.168.116.254; 192.168.116.1" = "Tokyo"
+            "1.1.1.1; 1.0.0.1" =   "APNIC"
+            "9.9.9.9; 149.112.112.112" = "Quad9"
+            "64.6.64.6; 64.6.65.6" = "Verisign"
+            "10.10.10.10; 20.20.20.20; 30.30.30.30" = "ProductionEnvironment"
+            "50.50.50.50; 60.60.60.60" = "TestEnvironment"
+            "" = ""
+        }
+    }
+    "Network Place Type Local Security Policy Information" = @{
+        "Category" = @{
+            "0" = "Public(sharing disabled)"
+            "1" = "Private(home, sharing enabled)"
+            "2" = "Domain(AD, sharing enabled)"
+            "" = ""
+        }
+    }
+    "Registry NTP Information" = @{
+       "Type" = @{
+           "NoSync" = "No sync of time."
+           "NT5DS" = "get actual time from domain controller."
+           "NTP" = "sync time form a internal or external time server."
+           "AllSync" = "Sync with domain servers or NTP servers."
+           "" = ""
+       }
+    }
+    "Registry Windows Update Information" = @{
+       "NoAutoUpdate" = @{
+           "0" = "Enable Automatic Updates."
+           "1" = "Disable Automatic Updates."
+           "" = ""
+       }
+     }
+    "Registry System Performance Information" = @{
+        "VisualFXSetting" = @{
+            "0" = "Let Windows choose what’s best for my computer."
+            "1" = "Adjust for best appearance."
+            "2" = "Disable Automatic Updates."
+            "3" = "Custom."
+            "" = ""
+        }
+    }
+}
