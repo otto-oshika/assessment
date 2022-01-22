@@ -88,13 +88,20 @@ $FirewallJP = @(
     "職場または学校アカウント"
 )
 $FirewallEN = @(
-    "SNMP Trap Service (UDP In)"
-    "Remote Service Management (RPC)"
-    "Cortana"
-    "File and Printer Sharing (LLMNR-UDP-In)"
-    "Windows Media Player x86 (UDP-In)"
-    "Your account"
-    "Work or school account"
+　　　　"Cortana"
+　　　　"Delivery Optimization (TCP-In)"
+　　　　"Delivery Optimization (UDP-In)"
+　　　　"DIAL protocol server (HTTP-In)"
+　　　　"Cast to Device streaming server (HTTP-Streaming-In)"
+　　　　"Cast to Device streaming server (RTCP-Streaming-In)"
+　　　　"Cast to Device streaming server (RTSP-Streaming-In)"
+　　　　"Cast to Device SSDP Discovery (UDP-In)"
+　　　　"Cast to Device UPnP Events (TCP-In)"
+　　　　"Cast to Device functionality (qWave-UDP-In)"
+　　　　"Cast to Device functionality (qWave-TCP-In)"
+　　　　"File and Printer Sharing (Echo Request - ICMPv4-In)"
+　　　　"Remote Desktop - User Mode (TCP-In)"
+　　　　"Remote Desktop - User Mode (UDP-In)"
 )
 
 # Remarks
@@ -142,6 +149,12 @@ $Remarks = @{
             "2" = "Disable Automatic Updates."
             "3" = "Custom."
             "" = ""
+        }
+    }
+    "Registry Information" = @{
+        "Start" = @{
+            "0" = "〇"
+            "*" = "×"
         }
     }
 }
