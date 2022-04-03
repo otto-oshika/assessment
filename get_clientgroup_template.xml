@@ -1,0 +1,7 @@
+<App_PerformClientGroupReq>
+  <clientGroupDetail>
+    <clientGroup>
+      <clientGroupName>000-CLIENTS</clientGroupName>
+    </clientGroup>
+  </clientGroupDetail>
+</App_PerformClientGroupReq>
