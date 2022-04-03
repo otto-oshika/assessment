@@ -60,8 +60,9 @@ Function StringArrayToList() {
 #---------------------------------------------------------------------
 # Log
 #---------------------------------------------------------------------
-$Logfile = ".\CommServe.log"
-$Errorlogfile = ".\CommServe_Error.log"
+$CurrentDir  = Split-Path $MyInvocation.MyCommand.path
+$Logfile = Join-Path $CurrentDir ".\CommServe.log"
+$Errorlogfile = Join-Path $CurrentDir ".\CommServe_Error.log"
 
 Function Write-Log() {
     Param ($stat, $msg)
@@ -92,7 +93,7 @@ Function Check-Error() {
 #---------------------------------------------------------------------
 Function Connect-CommCell(){
     $proc = "Connecting to CommCell"
-    qlogin -u "admin"  -clp "*****************"  -cs "**************"  -csn "*************"
+    qlogin -u "admin"  -clp "Zaq!2wsx"  -cs "commvaultdxbcs1"  -csn "commvaultdxbcs1"
     If(Check-Error -ne 0) {
         Write-Log "Error:" "$($proc)"
     } else {
@@ -113,14 +114,15 @@ Function Get-ClientComputerName() {
 
 Function Modify-ClientTemplateXML() {
     Param($client)
-    [xml]$clientXMLTemplate = Get-Content ".\\get_client_template.xml"
+    $client = ([string]$client).Trim()
+    [xml]$clientXMLTemplate = Get-Content (Join-Path $CurrentDir "get_client_template.xml")
     $clientXMLTemplate.App_GetClientPropertiesRequest.association.entity.clientName = $client
-    $clientXMLTemplate.Save(".\\get_client_template.xml")
+    $clientXMLTemplate.Save((Join-Path $CurrentDir "get_client_template.xml"))
 }
 
 Function Get-ClientComputer() {
     $i = 1
-    [xml]$clientXML = qoperation execute -af ".\get_client_template.xml"
+    [xml]$clientXML = qoperation execute -af (Join-Path $CurrentDir "get_client_template.xml")
     $clientObject = New-Object PSObject
     $clientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". クライアント名") -Value $clientXML.App_GetClientPropertiesResponse.clientProperties.client.cliententity.clientName
     $clientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". クライアントId") -Value $clientXML.App_GetClientPropertiesResponse.clientProperties.client.cliententity.clientId
@@ -191,15 +193,15 @@ Function Get-ClientComputerGroupName() {
 
 Function Modify-ClientGroupTemplateXML() {
     Param($clientGroup)
-    $clientGroup = [string]$clientGroup
-    [xml]$clientGroupXMLTemplate = Get-Content ".\\get_clientgroup_template.xml"
+    $clientGroup = ([string]$clientGroup).Trim()
+    [xml]$clientGroupXMLTemplate = Get-Content (Join-Path $CurrentDir "get_clientgroup_template.xml")
     $clientGroupXMLTemplate.App_PerformClientGroupReq.clientGroupDetail.clientGroup.clientGroupName = $clientGroup
-    $clientGroupXMLTemplate.Save(".\\get_clientgroup_template.xml")
+    $clientGroupXMLTemplate.Save((Join-Path $CurrentDir "get_clientgroup_template.xml"))
 }
 
 Function Get-ClientGroupComputer() {
     $i = 1
-    [xml]$clientGroupXML = qoperation execute -af ".\get_clientgroup_template.xml"
+    [xml]$clientGroupXML = qoperation execute -af (Join-Path $CurrentDir "get_clientgroup_template.xml")
     $clientGroupObject = New-Object PSObject
     $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". グループ名") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.clientGroup.clientGroupName
     $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". グループId") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.clientGroup.clientGroupId
@@ -218,6 +220,13 @@ Function Get-ClientGroupComputer() {
     $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". クライアントスコープ") -Value $clientScope
     $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". グループ内のクライアント") -Value ($clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.associatedClients.clientName -join '; ')
 
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ネットワークルート設定の構成") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.configureFirewallSettings
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ネットワークルート設定の構成-基本") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.isTrivialConfig
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". インカミング接続-エンティティ") -Value ($clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.restrictionTo.entity.clientGroupName -join '; ')
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". インカミング接続-状態") -Value ($clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.restrictionTo.state -join '; ')
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". インカミングポート") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.firewallOptions.tunnelconnectionPort
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". キープアライブ、秒") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.firewallOptions.keepAliveSeconds
+    $clientGroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". トンネル初期化、秒") -Value $clientGroupXML.App_PerformClientGroupResp.clientGroupDetail.firewallConfiguration.firewallOptions.tunnelInitSeconds
 
     return $clientGroupObject
 }
@@ -254,10 +263,178 @@ Function Collect-ClientComputerGroup() {
     #ObjectToArray $head $clientGroupEntries
 }
 
+#---------------------------------------------------------------------
+# Collect SubClient information
+#---------------------------------------------------------------------
+Function Get-SubclientName() {
+    $clientComputerName = Get-ClientComputerName
+    
+    $subclientCSVALL= @();
+    
+    foreach ($client in $clientComputerName) {
+        $client = ([string]$client).Trim()
+        $subclientCSV = (qoperation execscript -sn GetSubclients.sql -si $client -format csv | 
+                ConvertFrom-Csv |
+                Where-Object {$_.id -ne "--" -and $_.id -ne "Qscript Execution Succeeded!"} |
+                Select-Object *,@{Name='clientComputerName'; Expression={$client}})
+        $subclientCSVALL += @($subclientCSV)
+    }
+    #Write-host $subclientCSVALL.subclientName
+    return $subclientCSVALL
+}
+
+Function Modify-SubclientTemplateXML() {
+    Param($subclient)
+
+    [xml]$subclientXMLTemplate = Get-Content (Join-Path $CurrentDir "get_subclient_template.xml")
+    $subclientXMLTemplate.App_GetSubClientPropertiesRequest.association.entity.subclientName = $subclient.subclientName
+    $subclientXMLTemplate.App_GetSubClientPropertiesRequest.association.entity.appName = $subclient.iDA
+    $subclientXMLTemplate.App_GetSubClientPropertiesRequest.association.entity.clientName = ([string]$subclient.clientComputerName).Trim()
+    $subclientXMLTemplate.Save((Join-Path $CurrentDir "get_subclient_template.xml"))
+}
+
+Function Get-Subclient() {
+    $i = 1
+    [xml]$subclientXML = qoperation execute -af (Join-Path $CurrentDir "get_subclient_template.xml")
+    $subclientObject = New-Object PSObject
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". クライアント名") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.subClientEntity.clientName
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". iDataAgent") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.subClientEntity.appName
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". バックアップセット") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.subClientEntity.backupsetName
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". サブクライアント名") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.subClientEntity.subclientName
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 表示名") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.subClientEntity.displayName
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". VSSの使用") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.fsSubClientProp.useVSS
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". VSSオプション") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.fsSubClientProp.vssOptions
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". VSSファイルオプション") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.fsSubClientProp.useVssForAllFilesOptions
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 説明") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.commonProperties.description
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". サブクライアントのコンテンツ") -Value ($subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.content.path -join '; ')
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ストレージポリシー") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.commonProperties.storageDevice.dataBackupStoragePolicy.storagePolicyName
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ソフトウェア圧縮") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.commonProperties.storageDevice.softwareCompression
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 重複排除の有効") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.commonProperties.storageDevice.deDuplicationOptions.enableDeduplication
+    $subclientObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 署名を生成") -Value $subclientXML.App_GetSubClientPropertiesResponse.subClientProperties.commonProperties.storageDevice.deDuplicationOptions.generateSignature
+    return $subclientObject
+}
+Function Collect-Subclient() {
+    Param($head)
+    $proc = "Collecting Subclient information"
+
+    $subclientALL = Get-SubClientName
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+
+    $subClientEntries = @()
+    foreach ($subclient in $subclientALL) {
+        #Write-Host $client
+
+        Modify-SubclientTemplateXML $subclient
+        If(Check-Error -ne 0) {
+            Write-Log "Error:" "$($proc)"
+        } else {
+            Write-Log "Info:" "$($proc) - Done"
+        }
+
+        $subclientEntries += Get-Subclient
+        If(Check-Error -ne 0) {
+            Write-Log "Error:" "$($proc)"
+        } else {
+            Write-Log "Info:" "$($proc) - Done"
+        }
+    }
+    $subclientEntries
+    #ObjectToArray $head $subclientEntries
+}
+
+#---------------------------------------------------------------------
+# Collect User information
+#---------------------------------------------------------------------
+Function Get-User() {
+    $i = 1
+    [xml]$userXML = qoperation execute -af (Join-Path $CurrentDir "get_user_template.xml")
+    $userObjectArray = @()
+
+    foreach ($user in $userXML.App_GetUserPropertiesResponse.users) {
+
+        $userObject = New-Object PSObject
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザー名") -Value $user.userEntity.userName
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーId") -Value $user.userEntity.userId
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". フルネーム") -Value $user.fullName
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 電子メールID") -Value $user.email
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 説明") -Value $user.description
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 有効") -Value $user.enableUser
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". パスワードの有効期間") -Value $user.agePasswordDays
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーグループのクォータ設定を継承") -Value $user.inheritGroupQuotaSettings
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ファイルシステムのクォータを強制的に使用") -Value $user.enforceFSQuota
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". データ保護を無効化にするクォータ使用率の超過値") -Value $user.quotaLimitInGB
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーグループEdge Driveクォータ設定を継承") -Value ($user.enforceEdgeDriveQuota -eq "false").tostring().toLower()
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". Edge Driveクォータを強制的に使用") -Value $user.enforceEdgeDriveQuota
+        $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". Edge Driveクォータがこれを超過したときに新しいデータのアップロードを無効化") -Value $user.edgeDriveQuotaLimitInGB
+        $userObjectArray += $userObject
+    }
+    return $userObjectArray
+}
+Function Collect-User() {
+    Param($head)
+    $proc = "Collecting User information"
+
+    $userEntries = Get-User
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+
+    $userEntries
+    #ObjectToArray $head $userEntries
+}
+
+#---------------------------------------------------------------------
+# Collect UserGroup information
+#---------------------------------------------------------------------
+Function Get-Usergroup() {
+    $i = 1
+    [xml]$usergroupXML = qoperation execute -af (Join-Path $CurrentDir "get_usergroup_template.xml")
+    $usergroupObjectArray = @()
+
+    foreach ($usergroup in $usergroupXML.App_GetUserGroupPropertiesResponse.userGroups) {
+
+        $usergroupObject = New-Object PSObject
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーグループ名") -Value $usergroup.userGroupEntity.userGroupName
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーグループId") -Value $usergroup.userGroupEntity.userGroupId
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 説明") -Value $usergroup.description
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 有効") -Value $usergroup.enabled 
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ファイルシステムのクォータを強制的に使用") -Value $usergroup.enforceFSQuota
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". データ保護を無効化にするクォータ使用率の超過値") -Value $usergroup.quotaLimitInGB
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". Edge Driveクォータを強制的に使用") -Value $usergroup.enforceEdgeDriveQuota
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". Edge Driveクォータがこれを超過したときに新しいデータのアップロードを無効化") -Value $usergroup.edgeDriveQuotaLimitInGB
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". パスワードの有効期限") -Value $usergroup.agePasswordDays
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 関連付けられたメンバー") -Value ($usergroup.users.userName -join '; ')
+        $usergroupObjectArray += $usergroupObject
+    }
+    return $usergroupObjectArray
+}
+Function Collect-Usergroup() {
+    Param($head)
+    $proc = "Collecting Usergroup information"
+
+    $usergroupEntries = Get-Usergroup
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+
+    $usergroupEntries
+    #ObjectToArray $head $usergroupEntries
+}
 
 $i = 1
 $CollectCommServeInfo = @()
 Connect-CommCell
-Collect-ClientComputer ("{0:D2}" -f $i++ + ". Client Computer Information")
-Collect-ClientComputerGroup ("{0:D2}" -f $i++ + ". Client Computer Group Information")
+#Collect-ClientComputer ("{0:D2}" -f $i++ + ". Client Computer Information")
+#Collect-ClientComputerGroup ("{0:D2}" -f $i++ + ". Client Computer Group Information")
+#Collect-Subclient ("{0:D2}" -f $i++ + ". Subclient Information")
+#Collect-User ("{0:D2}" -f $i++ + ". User Information")
+Collect-Usergroup ("{0:D2}" -f $i++ + ". Usergroup Information")
 qlogout
