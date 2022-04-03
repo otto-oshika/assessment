@@ -1,0 +1,9 @@
+<App_GetSubClientPropertiesRequest>
+  <association>
+    <entity>
+      <subclientName>commvaultdxbda1</subclientName>
+      <appName>Big Data Apps</appName>
+      <clientName>commvaultdxbda1</clientName>
+    </entity>
+  </association>
+</App_GetSubClientPropertiesRequest>
