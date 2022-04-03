@@ -1,0 +1,7 @@
+<App_GetClientPropertiesRequest>
+  <association>
+    <entity>
+      <clientName>COMMVAULTDXBMA1_LocalBackupPolicy_IndexServer</clientName>
+    </entity>
+  </association>
+</App_GetClientPropertiesRequest>
