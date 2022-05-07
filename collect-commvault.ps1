@@ -179,8 +179,8 @@ Function Collect-ClientComputer() {
             Write-Log "Info:" "$($proc) - Done"
         }
     }
-    $clientEntries
-    #ObjectToArray $head $clientEntries
+    #$clientEntries
+    return ObjectToArray $head $clientEntries
 }
 
 #---------------------------------------------------------------------
@@ -259,8 +259,8 @@ Function Collect-ClientComputerGroup() {
             Write-Log "Info:" "$($proc) - Done"
         }
     }
-    $clientGroupEntries
-    #ObjectToArray $head $clientGroupEntries
+    #$clientGroupEntries
+    return ObjectToArray $head $clientGroupEntries
 }
 
 #---------------------------------------------------------------------
@@ -342,8 +342,8 @@ Function Collect-Subclient() {
             Write-Log "Info:" "$($proc) - Done"
         }
     }
-    $subclientEntries
-    #ObjectToArray $head $subclientEntries
+    #$subclientEntries
+    return ObjectToArray $head $subclientEntries
 }
 
 #---------------------------------------------------------------------
@@ -355,7 +355,7 @@ Function Get-User() {
     $userObjectArray = @()
 
     foreach ($user in $userXML.App_GetUserPropertiesResponse.users) {
-
+        $i = 1
         $userObject = New-Object PSObject
         $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザー名") -Value $user.userEntity.userName
         $userObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーId") -Value $user.userEntity.userId
@@ -385,8 +385,8 @@ Function Collect-User() {
         Write-Log "Info:" "$($proc) - Done"
     }
 
-    $userEntries
-    #ObjectToArray $head $userEntries
+    #$userEntries
+    return ObjectToArray $head $userEntries
 }
 
 #---------------------------------------------------------------------
@@ -398,7 +398,7 @@ Function Get-Usergroup() {
     $usergroupObjectArray = @()
 
     foreach ($usergroup in $usergroupXML.App_GetUserGroupPropertiesResponse.userGroups) {
-
+        $i = 1
         $usergroupObject = New-Object PSObject
         $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーグループ名") -Value $usergroup.userGroupEntity.userGroupName
         $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". ユーザーグループId") -Value $usergroup.userGroupEntity.userGroupId
@@ -410,6 +410,7 @@ Function Get-Usergroup() {
         $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". Edge Driveクォータがこれを超過したときに新しいデータのアップロードを無効化") -Value $usergroup.edgeDriveQuotaLimitInGB
         $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". パスワードの有効期限") -Value $usergroup.agePasswordDays
         $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 関連付けられたメンバー") -Value ($usergroup.users.userName -join '; ')
+        $usergroupObject | Add-Member NoteProperty -Name ("{0:D2}" -f $i++ + ". 二要素設定の有効化") -Value $usergroup.enableTwoFactorAuthentication
         $usergroupObjectArray += $usergroupObject
     }
     return $usergroupObjectArray
@@ -425,16 +426,215 @@ Function Collect-Usergroup() {
         Write-Log "Info:" "$($proc) - Done"
     }
 
-    $usergroupEntries
-    #ObjectToArray $head $usergroupEntries
+    #$usergroupEntries
+    return ObjectToArray $head $usergroupEntries
 }
+
+#---------------------------------------------------------------------
+# Export data to an CSV file
+#---------------------------------------------------------------------
+Function Export-CSVOutFile () {
+    param($outObject, $outFileName)
+    $proc = "Export data to an CSV file: $($outFileName)"
+    Write-Verbose $proc
+
+    If($null -eq $outObject) {
+        return
+    }
+    
+    $outObject | Export-Csv -Path $outFileName -Encoding Default -NoTypeInformation -Delimiter ","
+
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+}
+
+#---------------------------------------------------------------------
+# Export data to an XLSX file
+#---------------------------------------------------------------------
+Function Change-BackgroundColor() {
+    param($workSheet)
+    $totalNoOfRecords = $workSheet.Dimension.Rows
+    $totalNoOfColums =  $workSheet.Dimension.Colums
+    $rowNo, $colSubsubcategory = 1, 3
+    $beforeGroupNumber, $groupNumber = -1, 0
+    $backgroundColor = "LemonChiffon"
+    If ($totalNoOfRecords -gt 1) {
+        for($i = 1; $i -le $totalNoOfRecords - 1; $i++) {
+            $subsubCategory = $workSheet.Cells.Item($rowNo + $i, $colSubsubcategory).text
+            If ([int]::TryParse($subsubCategory, [ref]$groupNumber)) {
+                If ($groupNumber -ne $beforeGroupNumber) {
+                    If ($backgroundColor -eq "PaleGreen") {
+                        $backgroundColor = "LemonChiffon"
+                    } else {
+                        $backgroundColor = "PaleGreen"
+                    }
+                    $beforeGroupNumber = $groupNumber
+                }
+                $workSheet | Format-Cell -StartColumn 1 -EndColumn $totalNoOfColums -StartRow ($rowNo + $i) -EndRow ($rowNo + $i) -BackgroundColor $backgroundColor
+            }
+        }
+    }
+
+}
+
+Function Change-FontColor() {
+    param($workSheet)
+    $totalNoOfRecords = $workSheet.Dimension.Rows
+    $totalNoOfColums =  $workSheet.Dimension.Colums
+    $rowNo, $colCategory = 1, 1
+    $beforeCategoryName, $categoryName = "", ""
+
+    If ($totalNoOfRecords -gt 1) {
+        for($i = 1; $i -le $totalNoOfRecords - 1; $i++) {
+            $categoryName = $workSheet.Cells.Item($rowNo + $i, $colCategory).text
+            If ($beforeCategoryName -eq $categoryName) {
+                $fontColor = "White"
+            } else {
+                $fontColor = "Black"
+                $beforeCategoryName = $categoryName
+            }
+            $workSheet | Format-Cell -StartColumn 1 -EndColumn 1 -StartRow ($rowNo + $i) -EndRow ($rowNo + $i) -Color $fontColor
+        }
+    }
+}
+
+Function Format-ExcelOutFile() {
+    $proc = "Format data to an Exce file: $($outFileName)"
+    Write-Verbose $proc
+
+    $objExcel = New-Excel -Path $outFileName
+    $workBook = $objExcel | Get-Workbook
+    foreach($workSheet in @($workBook.Worksheets)) {
+        Change-BackgroundColor $workSheet
+        Change-FontColor $workSheet
+        $workSheet | Set-FreezePane -Row 2
+    }
+
+    $objExcel | Save-Excel -Close
+
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+}
+
+Function Export-ExcelOutFile () {
+    param($outObject, $outFileName)
+    $proc = "Export data to an Excel file: $($outFileName)"
+    Write-Verbose $proc
+
+    If($null -eq $outObject) {
+        return
+    }
+
+    #Import module
+    Import-Module (Join-Path (Split-Path $MyInvocation.PSCommandPath -Parent) "psexcel") -Force
+    
+    $outObject | Export-XLSX -Path $outFileName -Force -Table -TableStyle Light14 -AutoFit
+
+    Format-ExcelOutFile
+
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+}
+
+#---------------------------------------------------------------------
+# Export data to an HTML file
+#---------------------------------------------------------------------
+Function Export-HTMLOutFile() {
+    param($CollectServerInfo, $HtmlOutfile)
+    $proc = "Export data to an HTML file: $($HtmlOutfile)"
+    Write-Verbose $proc
+
+    If ($null -eq $CollectServerInfo) {
+        return
+    }
+
+    #Import module
+    Import-Module (Join-Path (Split-Path $MyInvocation.PSCommandPath -Parent) "reporthtml") -Force
+
+    $CollectServerInfo += New-PSObject "End" "End" "End" "End"
+
+    $rpt = @()
+    $rpt += Get-HTMLOpenPage -TitleText "$($ComputerName) Report" -hidelogos
+    $Yellow = '$this.Subsubcategory -ne "-" -and $this.Subsubcategory%2 -eq 0'
+    $Green = '$this.Subsubcategory -ne "-" -and $this.Subsubcategory%2  -ne 0'
+
+    $categoryName = ""
+    $categoryArray = @()
+
+    foreach ($item in $CollectServerInfo) {
+        #write-host $item
+        #write-host "item: $($item.gettype())"
+        If ($item.Category -eq $categoryName) {
+            $categoryArray += $item
+        } else {
+            If ($categoryName -ne "") {
+                $rpt += Get-HTMLContentOpen -HeaderText $categoryName
+                $listColour = Set-TableRowColor $categoryArray -Yellow $Yellow -Green $Green
+                $rpt += Get-HtmlContentTable -ArrayOfObjects $listColour 
+                $rpt += Get-HTMLContentClose
+                $categoryArray = @()
+                $categoryArray += $item
+            } else {
+                $categoryArray += $item
+            }
+            $categoryName = $item.Category
+        }
+    }
+
+    $rpt += Get-HTMLClosePage
+    $rpt | Set-Content -Path $HtmlOutfile -Encoding utf8 -Force
+    If(Check-Error -ne 0) {
+        Write-Log "Error:" "$($proc)"
+    } else {
+        Write-Log "Info:" "$($proc) - Done"
+    }
+}
+
+#---------------------------------------------------------------------
+# Main
+#---------------------------------------------------------------------
+# Computer Name
+$ComputerName = ([System.Net.Dns]::GetHostByName((hostname)).HostName)
+
+# Date String
+$DateStr = Get-Date -Format "yyyyMMdd-HHmmss"
+
+# Out CSV File
+$Outfile = Join-Path $CurrentDir "Commvault_$($ComputerName)_$($DateStr).csv"
+# Out Excel File
+$ExcelOutfile = Join-Path $CurrentDir "Commvault_$($ComputerName)_$($DateStr).xlsx"
+# Out Html File
+$HtmlOutfile = Join-Path $CurrentDir "Commvault_$($ComputerName)_$($DateStr).html"
 
 $i = 1
 $CollectCommServeInfo = @()
 Connect-CommCell
-#Collect-ClientComputer ("{0:D2}" -f $i++ + ". Client Computer Information")
-#Collect-ClientComputerGroup ("{0:D2}" -f $i++ + ". Client Computer Group Information")
-#Collect-Subclient ("{0:D2}" -f $i++ + ". Subclient Information")
-#Collect-User ("{0:D2}" -f $i++ + ". User Information")
-Collect-Usergroup ("{0:D2}" -f $i++ + ". Usergroup Information")
+$CollectCommServeInfo += Collect-ClientComputer ("{0:D2}" -f $i++ + ". Client Computer Information")
+$CollectCommServeInfo += Collect-ClientComputerGroup ("{0:D2}" -f $i++ + ". Client Computer Group Information")
+$CollectCommServeInfo += Collect-Subclient ("{0:D2}" -f $i++ + ". Subclient Information")
+$CollectCommServeInfo += Collect-User ("{0:D2}" -f $i++ + ". User Information")
+$CollectCommServeInfo += Collect-Usergroup ("{0:D2}" -f $i++ + ". Usergroup Information")
+
+#Export-CSVOutFile $CollectCommServeInfo $Outfile
+#Export-ExcelOutFile $CollectCommServeInfo $ExcelOutfile
+Export-HTMLOutFile $CollectCommServeInfo $HtmlOutfile
+
 qlogout
+
+
+If(Check-Error -ne 0) {
+    Write-Log "Error:" "$($proc)"
+} else {
+    Write-Log "Info:" "$($proc) - Done"
+}
+
+Write-Verbose "=====> Finished <====="
