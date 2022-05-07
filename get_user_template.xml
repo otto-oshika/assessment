@@ -1,2 +1,5 @@
 <App_GetUserPropertiesRequest>
+ <user>
+   <userName></userName>
+ </user>
 </App_GetUserPropertiesRequest>
