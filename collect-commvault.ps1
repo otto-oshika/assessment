@@ -1,4 +1,50 @@
-﻿#---------------------------------------------------------------------
+﻿<#PSScriptInfo
+
+.VERSION 1.0
+
+.GUID cdb62b3a-4255-40d6-803c-b429e8376d94
+
+.AUTHOR XXXX@XXXXXXXXXXXXXXX
+
+.RELEASENOTES
+V1.00, 2022/05/06 - First release
+
+#>
+
+<#
+.SYNOPSIS
+Collect-Commvault.ps1 - PowerShell script to collect information about Commvault
+
+.DESCRIPTION 
+This PowerShell script runs a series of WMI and other queries to collect information
+about Windows server.
+
+.OUTPUTS
+Server's results are output to CSV file.
+
+.PARAMETER -Verbose
+See more detailed progress as the script is running.
+
+.PARAMETER -Excel
+Server's results are output to Excel file.
+
+.PARAMETER -Html
+Server's results are output to HTML file.
+
+.EXAMPLE
+.\Collect-ServerInfo.ps1
+Collect information about a single server.
+
+#>
+
+[CmdletBinding()]
+    
+Param (
+    [switch]$Excel=$false,
+    [switch]$Html=$false
+)
+
+#---------------------------------------------------------------------
 # Utility
 #---------------------------------------------------------------------
 Function New-PSObject() {
@@ -564,8 +610,8 @@ Function Export-HTMLOutFile() {
 
     $rpt = @()
     $rpt += Get-HTMLOpenPage -TitleText "$($ComputerName) Report" -hidelogos
-    $Yellow = '$this.Subsubcategory -ne "-" -and $this.Subsubcategory%2 -eq 0'
-    $Green = '$this.Subsubcategory -ne "-" -and $this.Subsubcategory%2  -ne 0'
+    $Yellow = '$this.Subsubcategory -ne "#####" -and $this.Subsubcategory -ne "-" -and $this.Subsubcategory%2 -eq 0'
+    $Green = '$this.Subsubcategory -ne "#####" -and $this.Subsubcategory -ne "-" -and $this.Subsubcategory%2  -ne 0'
 
     $categoryName = ""
     $categoryArray = @()
@@ -624,12 +670,14 @@ $CollectCommServeInfo += Collect-Subclient ("{0:D2}" -f $i++ + ". Subclient Info
 $CollectCommServeInfo += Collect-User ("{0:D2}" -f $i++ + ". User Information")
 $CollectCommServeInfo += Collect-Usergroup ("{0:D2}" -f $i++ + ". Usergroup Information")
 
-#Export-CSVOutFile $CollectCommServeInfo $Outfile
-#Export-ExcelOutFile $CollectCommServeInfo $ExcelOutfile
-Export-HTMLOutFile $CollectCommServeInfo $HtmlOutfile
-
+If ($Excel) {
+    Export-ExcelOutFile $CollectCommServeInfo $ExcelOutfile
+} elseif ($Html) {
+    Export-HTMLOutFile $CollectCommServeInfo $HtmlOutfile
+} else {
+    Export-CSVOutFile $CollectCommServeInfo $Outfile
+}
 qlogout
-
 
 If(Check-Error -ne 0) {
     Write-Log "Error:" "$($proc)"
