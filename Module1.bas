@@ -1,11 +1,11 @@
 Attribute VB_Name = "Module1"
-Sub ƒeƒLƒXƒgƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä“Ç‚İ‚İ³‹K•\Œ»‚É‚æ‚é’uŠ·Œã•Ê‚Ìƒtƒ@ƒCƒ‹‚É‘‚«‚Ş()
-    'ƒtƒ@ƒCƒ‹‚Ì“Ç‚İ‚İ
+Sub ãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«ã¨ã—ã¦èª­ã¿è¾¼ã¿æ­£è¦è¡¨ç¾ã«ã‚ˆã‚‹ç½®æ›å¾Œåˆ¥ã®ãƒ•ã‚¡ã‚¤ãƒ«ã«æ›¸ãè¾¼ã‚€()
+    'ãƒ•ã‚¡ã‚¤ãƒ«ã®èª­ã¿è¾¼ã¿
     Dim FSO As Object, buf As String, buf2 As String, buf3 As String
     Set FSO = CreateObject("Scripting.FileSystemObject")
     
-    'ƒeƒLƒXƒgƒtƒ@ƒCƒ‹‘S‚Ä‚Ì•¶š‚ğ“Ç‚İ‚ñ‚Å•\¦‚µ‚Ü‚·
-    With FSO.GetFile("C:\Users\oshika\Desktop\excel\commvaultda1-full.bat").OpenAsTextStream
+    'ãƒ†ã‚­ã‚¹ãƒˆãƒ•ã‚¡ã‚¤ãƒ«å…¨ã¦ã®æ–‡å­—ã‚’èª­ã¿è¾¼ã‚“ã§è¡¨ç¤ºã—ã¾ã™
+    With FSO.GetFile("C:\Users\XXXXXX\Desktop\excel\commvaultda1-full.bat").OpenAsTextStream
         buf = .ReadAll
         .Close
     End With
@@ -15,7 +15,7 @@ Sub ƒeƒLƒXƒgƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä“Ç‚İ‚İ³‹K•\Œ»‚É‚æ‚é’uŠ·Œã•Ê‚Ìƒtƒ@ƒCƒ‹‚É‘‚«‚Ş()
     Debug.Print SearchRegExpr(buf2, "qlogin\s+-u\s+[^ ]+\s+-ps\s+""([^""]+)""")
     Debug.Print SearchRegExpr(buf2, ":end_(\d+)")
  
-    With FSO.GetFile("C:\Users\oshika\Desktop\excel\commvaultda1-full.xml").OpenAsTextStream
+    With FSO.GetFile("C:\Users\XXXXX\Desktop\excel\commvaultda1-full.xml").OpenAsTextStream
         buf = .ReadAll
         .Close
     End With
@@ -29,7 +29,7 @@ Sub ƒeƒLƒXƒgƒtƒ@ƒCƒ‹‚Æ‚µ‚Ä“Ç‚İ‚İ³‹K•\Œ»‚É‚æ‚é’uŠ·Œã•Ê‚Ìƒtƒ@ƒCƒ‹‚É‘‚«‚Ş()
     Set FSO = Nothing
 End Sub
  
-'³‹K’uŠ·‚ğs‚¤ƒ‚ƒWƒ…[ƒ‹Ao—ÍReplaceRegExpr(“ü—ÍAŒŸõ•¶š—ñA’uŠ·•¶š—ñj
+'æ­£è¦ç½®æ›ã‚’è¡Œã†ãƒ¢ã‚¸ãƒ¥ãƒ¼ãƒ«ã€å‡ºåŠ›ï¼ReplaceRegExpr(å…¥åŠ›ã€æ¤œç´¢æ–‡å­—åˆ—ã€ç½®æ›æ–‡å­—åˆ—ï¼‰
 Function SearchRegExpr(InputStr As String, RegExpr As String) As String
     'Dim re As RegExp
     Set re = CreateObject("VBScript.RegExp")
